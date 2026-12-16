@@ -1,2 +1,9 @@
 pdfplumber>=0.11.9,<0.12
-playwright>=1.48,<2
+Pillow>=10.2,<14
+pypdfium2>=4.30,<6
+playwright>=1.51,<2
+pywikibot>=11.0,<12
+beautifulsoup4>=4.12,<5
+mwparserfromhell>=0.6,<1
+gunicorn>=23,<28
+tzdata>=2024.1

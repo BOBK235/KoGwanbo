@@ -17,7 +17,7 @@ def plan(folder, selection):
     pdf = folder.parent / "original.pdf"
     if digest(pdf, "sha256") != m["sha256"] or digest(pdf, "sha1") != m["sha1"]:
         raise ValueError("원본 해시 불일치")
-    if m["processed"] != m["total"]:
+    if m["processed"] != m["total"] or m.get("trial"):
         raise ValueError("일부 쪽만 처리한 연습용 초안입니다.")
     name = m["commons"]
     if not re.fullmatch(r"[\w ,().-]+\.pdf", name, re.I) or m["index"] != "색인:" + name:
@@ -56,11 +56,10 @@ def publish(job, write):
     name = m["commons"]
     commons = pwb.Site("commons", "commons")
     source = pwb.Site("ko", "wikisource")
-    if write:
-        commons.login()
-        source.login()
-        if not commons.logged_in() or not source.logged_in():
-            raise RuntimeError("양쪽 사이트의 로그인 상태를 확인하세요.")
+    commons.login()
+    source.login()
+    if not commons.logged_in() or not source.logged_in():
+        raise RuntimeError("양쪽 사이트의 로그인 상태를 확인하세요.")
     target = pwb.FilePage(commons, "File:" + name)
     duplicates = [f.title(with_ns=False) for f in commons.allimages(sha1=m["sha1"], total=3)]
     found = target.exists()

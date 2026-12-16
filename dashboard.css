@@ -1,0 +1,39 @@
+*{box-sizing:border-box}
+:root{font:16px/1.65 "Noto Sans KR","Malgun Gothic",sans-serif;color:#152e3c;background:#f6f8fa}
+body{margin:0}
+a{color:#096661;text-underline-offset:4px}
+main,nav,footer{max-width:1280px;width:92%;margin:auto}
+header{background:#102f43;color:#f8fbff}
+nav,.pager{display:flex;align-items:center;gap:1.1rem;min-height:70px}
+nav span{color:#b6ccda;font-size:.88rem}
+.brand,.button{color:inherit;text-decoration:none}
+.brand{font:700 1.6rem Georgia,serif;letter-spacing:-.03em}
+.button{margin-left:auto;border:1px solid #7393a3;border-radius:6px;padding:5px 13px;font-size:.87rem}
+main{padding-block:42px}
+h1{font-size:clamp(1.6rem,3.2vw,2.25rem);letter-spacing:-.045em;margin:10px 0 5px;line-height:1.35}
+h2{margin:0 0 18px;font-size:1.11rem}
+p,small,footer{color:#526978;margin:0 0 20px}
+footer{font-size:.83rem;padding:16px 0 38px;border-top:1px solid #ccd7dd}
+.metrics,.spread{display:grid;gap:16px;margin:24px 0}
+.metrics{grid-template-columns:repeat(3,minmax(0,1fr))}
+.metrics div,.list,.spread section{background:white;border:1px solid #dbe3e8;border-radius:10px;min-width:0}
+.metrics div,.spread section{padding:22px}
+.metrics span{font-size:.9rem;color:#526978}
+strong{display:block;font:600 2.1rem/1.45 system-ui;color:#0b6861}
+.metrics div:last-child strong{color:#98500e}
+.list{overflow:auto}
+table{border-collapse:collapse;width:100%;text-align:left;white-space:nowrap;font-variant-numeric:tabular-nums}
+th,td{padding:15px 21px;border-bottom:1px solid #e3e9ed}
+th{background:#eef3f5;font-size:.85rem;color:#46606f}
+tr:last-child td{border:none}
+td small{display:block;margin:0;font-family:monospace}
+.state{background:#e2f3ed;color:#07584e;padding:5px 9px;font-size:.85rem;border-radius:5px}
+.spread{grid-template-columns:1.1fr 1fr}
+img{width:100%;border:1px solid #e3e9ed}
+pre{font:1rem/1.93 "Noto Serif KR",serif;white-space:pre-wrap;overflow-wrap:anywhere}
+select,button{font:inherit;padding:4px 12px;border:1px solid #a0b5c2;border-radius:5px}
+button{cursor:pointer;background:#106962;color:#fff}
+details{margin:14px 0}
+summary{cursor:pointer;font-weight:600}
+.numbers a{display:inline-block;padding:4px 8px;min-width:40px;text-align:center}
+@media(max-width:780px){.spread{grid-template-columns:1fr}.metrics{gap:6px}.metrics div{padding:10px}.metrics span{font-size:.78rem}strong{font-size:1.4rem}main{padding-block:18px}nav span{display:none}th,td{padding:10px}.pager{gap:.7rem}}

@@ -2,6 +2,7 @@
 from collections import defaultdict
 from pathlib import Path
 import re
+import json
 import shutil
 import subprocess
 import tempfile
@@ -150,8 +151,14 @@ def run_pdf(path, meta, options, out, save_json):
         rows = []
         for seq, page in enumerate(doc.pages[:options.limit], 1):
             try:
-                row = one_page(page, meta, seq, options)
-                save_json(pages / f"{seq:04d}.json", row)
+                target = pages / f"{seq:04d}.json"
+                if getattr(options, "run_id", None) and target.is_file():
+                    row = json.loads(target.read_text(encoding="utf-8"))
+                    if row["seq"] != seq:
+                        raise ValueError("중간 결과의 PDF 순번이 다릅니다.")
+                else:
+                    row = one_page(page, meta, seq, options)
+                    save_json(target, row)
                 rows.append(row)
             finally:
                 page.close()

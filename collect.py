@@ -1,8 +1,13 @@
 """전자관보 일자별 조회 화면 전용. 선택한 날짜와 권을 다시 검증한다."""
+import os
 import re
 from urllib.parse import urlsplit, parse_qs
 
 from playwright.sync_api import sync_playwright, expect
+
+
+class NoIssue(Exception):
+    """The site explicitly says no issue was published."""
 
 
 def get_meta(page, day, label):
@@ -45,9 +50,17 @@ def fetch(url, args, folder):
     when = re.compile(rf"^{d.year}\.\s*0?{d.month}\.\s*0?{d.day}\.?(?:\s*[월화수목금토일])?$")
     results = []
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(headless=not args.headed)
+        launch = {"headless": not args.headed}
+        if os.environ.get("TOOL_DATA_DIR"):
+            launch["env"] = {k: v for k, v in os.environ.items() if not k.startswith(("TOOL_", "KG_"))}
+        browser = pw.chromium.launch(**launch)
         try:
             page = browser.new_page(accept_downloads=True, locale="ko-KR", timezone_id="Asia/Seoul")
+            notices = []
+            def observe(dialog):
+                notices.append(dialog.message)
+                dialog.dismiss()
+            page.on("dialog", observe)
             page.set_default_timeout(30000)
             page.goto(url, wait_until="domcontentloaded", timeout=60000)
             head = page.locator("#ofcttTitleInfo")
@@ -57,7 +70,14 @@ def fetch(url, args, folder):
             if field.input_value() != want:
                 field.fill(want)
                 page.get_by_role("button", name="검색", exact=True).click()
-            expect(head.locator(".date")).to_have_text(when, timeout=30000)
+            try:
+                expect(head.locator(".date")).to_have_text(when, timeout=30000)
+                expect(head.locator("a:not(#totOfcttTab)").first).to_be_visible(timeout=15000)
+            except AssertionError:
+                visible = page.locator("body").inner_text()
+                if re.search(r"발행된\s*관보가\s*없|관보가\s*발행되지|관보\s*미발행|휴간일", " ".join(notices) + visible):
+                    raise NoIssue(d.isoformat()) from None
+                raise RuntimeError("발행일 또는 권 선택 실패. 휴간 여부와 조회 화면을 확인하세요.") from None
             # 합산 탭에서 내려받으면 정호만 올 수 있다. 반드시 각 권을 선택한다.
             tabs = head.locator("a:not(#totOfcttTab)")
             expect(tabs.first).to_be_visible(timeout=20000)
@@ -93,14 +113,22 @@ def fetch(url, args, folder):
                 if cid in seen:
                     raise ValueError("동일한 PDF를 여러 권에 연결할 수 없습니다.")
                 seen.add(cid)
+                if getattr(args, "skip_known", None) and args.skip_known(meta):
+                    continue
                 with page.expect_download(timeout=120000) as event:
                     page.get_by_role("link", name="전체 다운로드", exact=True).click()
                 download = event.value
                 path = folder / f"issue-{i}.pdf"
                 download.save_as(path)
                 meta["download_name"] = download.suggested_filename
-                if f"제{meta['number']}호" not in download.suggested_filename.replace(",", ""):
+                normalized = re.sub(r"[,\s]", "", download.suggested_filename)
+                if f"제{meta['number']}호" not in normalized:
                     raise ValueError("호수와 다운로드 파일명이 맞지 않습니다. 원본을 확인하세요.")
+                if "관보(" in normalized and label not in normalized:
+                    raise ValueError("다운로드된 PDF의 권명이 다릅니다.")
+                stamp = re.search(r"(20[0-9]{6})\.pdf$", normalized, re.I)
+                if stamp and stamp[1] != d.strftime("%Y%m%d"):
+                    raise ValueError("다운로드 파일의 발행일이 다릅니다.")
                 results.append((path, meta))
         finally:
             browser.close()

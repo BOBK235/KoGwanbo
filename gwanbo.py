@@ -1,10 +1,11 @@
-"""KoGwanbo 0.1.0 — 전자관보를 위키문헌 검토용 초안으로 변환."""
+"""KoGwanbo 0.2.0 — 전자관보를 위키문헌 검토용 초안으로 변환."""
 from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 import argparse
 import hashlib
 import json
+import os
 import re
 import shutil
 import tempfile
@@ -17,7 +18,12 @@ KST = timezone(timedelta(hours=9))
 
 
 def save_json(path, data):
-    path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
+                                     prefix=".write-", delete=False) as stream:
+        tmp = Path(stream.name)
+        json.dump(data, stream, ensure_ascii=False, indent=2)
+        stream.write("\n")
+    os.replace(tmp, path)
 
 
 def digest(path, algorithm):
@@ -39,7 +45,7 @@ def wiki_drafts(out, meta, total):
         "=={{int:filedesc}}==\n{{Information\n"
         f"|description={{{{ko|1=대한민국 관보 {issue} ({label})}}}}\n"
         f"|date={meta['date']}\n|source={source}"
-        + (f" · [{COPYRIGHT} 전자관보 저작권 정책]" if meta.get("content_id") else "")
+        + (f" · [{COPYRIGHT} 전자관보 저작권 정책]" if meta.get("source","").startswith("https://gwanbo.go.kr/") else "")
         + "\n|author=대한민국 정부\n}}\n"
         "=={{int:license-header}}==\n<!-- 한국 및 미국 저작권 검토 후 근거 기입 -->\n"
         "[[Category:Official Gazettes of South Korea]]\n"
@@ -74,12 +80,20 @@ def prepare(path, meta, options):
         if digest(original, "sha256") != sha256:
             raise ValueError("저장된 원본과 해시가 일치하지 않습니다.")
     else:
-        with path.open("rb") as src, original.open("xb") as dest:
+        with path.open("rb") as src, tempfile.NamedTemporaryFile(dir=base, delete=False) as dest:
             shutil.copyfileobj(src, dest)
-    # 같은 파일을 다시 처리해도 이전 검토본이나 승인 기록을 덮어쓰지 않는다.
-    out = Path(tempfile.mkdtemp(dir=base, prefix="draft-"))
+        os.replace(dest.name, original)
+    # Toolforge는 동일 설정으로 중단된 작업을 재개한다. 로컬 단독 실행은 새 폴더를 쓴다.
+    run_id = getattr(options, "run_id", None)
+    if run_id:
+        out = base / ("draft-" + run_id)
+        out.mkdir(exist_ok=True)
+        if (out / "manifest.json").exists():
+            return out
+    else:
+        out = Path(tempfile.mkdtemp(dir=base, prefix="draft-"))
     print(f"작업 폴더 {out}", flush=True)
-    meta.update(sha256=sha256, sha1=digest(original, "sha1"),
+    meta.update(sha256=sha256, sha1=digest(original, "sha1"), trial=options.limit is not None,
                 created=datetime.now(KST).isoformat(), ocr=options.ocr, lang=options.lang, psm=options.psm)
     save_json(out / "source.json", meta)
     total, rows = run_pdf(original, meta, options, out, save_json)
@@ -102,6 +116,7 @@ def prepare(path, meta, options):
     save_json(out / "manifest.json", {**meta, **summary})
     print(json.dumps({k:v for k,v in summary.items() if k != "flagged_pages"}, ensure_ascii=False))
     print("공개 편집 없이 초안만 저장했습니다.")
+    return out
 
 
 def main():

@@ -1,0 +1,70 @@
+{
+  "date": "2026-12-17",
+  "number": "21385",
+  "volume": "정호",
+  "source": "https://gwanbo.go.kr/ezpdf/customLayout.jsp?contentId=I0000000000000001797314643941000",
+  "sha256": "a0eaa410269af5e51d8f78f18e57b77a87373b43fdf8121d09db1124fbc38b6f",
+  "sha1": "985726600255f96f0e65268c14a215a987b0b13e",
+  "total": 313,
+  "processed": 313,
+  "method": {
+    "pdf": 313
+  },
+  "flags": {
+    "삽도·관인 확인": 13,
+    "개인정보 검토": 75,
+    "사용자 정의 글자 확인": 5,
+    "표·서식 가능성": 212,
+    "짧은 본문": 1,
+    "Tesseract 미설치": 5,
+    "OCR 보류": 5,
+    "큰 그림 또는 스캔": 4
+  },
+  "toc_candidates": 100,
+  "description": "전자관보 공식 화면에서 내려받아 local 모드로 처리한 결과. 검토 표시는 서로 중복될 수 있고 정확도를 뜻하지 않습니다.",
+  "ocr_held": [
+    50,
+    52,
+    64,
+    66,
+    70
+  ],
+  "toc_first_five": [
+    {
+      "title": "국토교통부령제1653호(자동차관리법 시행규칙 일부개정령)",
+      "toc_pdf_page": 1,
+      "printed_start_candidate": 4,
+      "toc_id": null,
+      "web_title_matches": 0
+    },
+    {
+      "title": "국토교통부령제1654호(도시교통정비 촉진법 시행규칙 일부개정령)",
+      "toc_pdf_page": 1,
+      "printed_start_candidate": 13,
+      "toc_id": null,
+      "web_title_matches": 0
+    },
+    {
+      "title": "국토교통부령제1655호(공항시설법 시행규칙 일부개정령)",
+      "toc_pdf_page": 1,
+      "printed_start_candidate": 15,
+      "toc_id": null,
+      "web_title_matches": 0
+    },
+    {
+      "title": "농림축산식품부령제807호(영농형 태양광 발전사업의 활성화 및 지원에 관한 법률 시행규칙 제정령)",
+      "toc_pdf_page": 1,
+      "printed_start_candidate": 28,
+      "toc_id": null,
+      "web_title_matches": 0
+    },
+    {
+      "title": "농림축산식품부령제806호(농지법 시행규칙 일부개정령)",
+      "toc_pdf_page": 1,
+      "printed_start_candidate": 44,
+      "toc_id": null,
+      "web_title_matches": 0
+    }
+  ],
+  "page_6_sample": "제57조의8제2항 중 “별지 제34호의14서식”을 “별지 제34호의17서식”으로, “제출하여야”를"
+}

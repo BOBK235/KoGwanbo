@@ -1,0 +1,11 @@
+{{:MediaWiki:Proofreadpage_index_template
+|종류=journal
+|제목=[[관보 (대한민국)|대한민국 관보]]
+|언어=ko
+|권=[[관보 (대한민국)/제21385호|제21385호 정호]]
+|연도=2026
+|출처=pdf
+|그림=1
+|진행 상황=C
+|쪽별 색인=<pagelist />
+}}

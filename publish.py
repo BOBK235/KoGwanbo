@@ -3,6 +3,7 @@ from pathlib import Path
 import argparse
 import hashlib
 import json
+import os
 import re
 
 from gwanbo import digest
@@ -144,4 +145,6 @@ def main():
 
 
 if __name__ == "__main__":
+    if os.getenv("TOOL_DATA_DIR") or os.getenv("TOOL_TOOLFORGE_API_URL"):
+        raise SystemExit("Toolforge에서는 kg plan, kg check, kg publish를 사용하세요.")
     main()

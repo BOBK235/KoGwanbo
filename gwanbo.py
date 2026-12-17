@@ -1,4 +1,4 @@
-"""KoGwanbo 0.2.0 — 전자관보를 위키문헌 검토용 초안으로 변환."""
+"""KoGwanbo 0.2.1 — 전자관보를 위키문헌 검토용 초안으로 변환."""
 from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -11,19 +11,11 @@ import shutil
 import tempfile
 
 from transcribe import run_pdf, parse_toc
+from storage import save_json
 
 DAILY = "https://gwanbo.go.kr/user/search/searchDaily.do"
 COPYRIGHT = "https://gwanbo.go.kr/user/info/copyright.do"
 KST = timezone(timedelta(hours=9))
-
-
-def save_json(path, data):
-    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
-                                     prefix=".write-", delete=False) as stream:
-        tmp = Path(stream.name)
-        json.dump(data, stream, ensure_ascii=False, indent=2)
-        stream.write("\n")
-    os.replace(tmp, path)
 
 
 def digest(path, algorithm):
@@ -155,4 +147,6 @@ def main():
 
 
 if __name__ == "__main__":
+    if os.getenv("TOOL_DATA_DIR") or os.getenv("TOOL_TOOLFORGE_API_URL"):
+        raise SystemExit("Toolforge에서는 kg fetch 또는 kg local을 사용하세요.")
     main()

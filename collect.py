@@ -52,7 +52,7 @@ def fetch(url, args, folder):
     with sync_playwright() as pw:
         launch = {"headless": not args.headed}
         if os.environ.get("TOOL_DATA_DIR"):
-            launch["env"] = {k: v for k, v in os.environ.items() if not k.startswith(("TOOL_", "KG_"))}
+            launch["env"] = {k: v for k, v in os.environ.items() if not k.startswith(("TOOL_", "KG_", "MW_OAUTH_"))}
         browser = pw.chromium.launch(**launch)
         try:
             page = browser.new_page(accept_downloads=True, locale="ko-KR", timezone_id="Asia/Seoul")

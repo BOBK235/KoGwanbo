@@ -13,10 +13,13 @@ import subprocess
 import sys
 import tempfile
 
-from gwanbo import DAILY, KST, digest, prepare, save_json
-from storage import initialize, root, exclusive, records, find_record, folder_of, read_json, valid_id
+from gwanbo import DAILY, KST, digest, prepare
+from limits import TooMany, admit_job, label, usage
+from storage import (initialize, root, exclusive, records, find_record, folder_of,
+                     read_json, valid_id, snapshot, save_json)
 
-VERSION = "0.2.0"
+VERSION = "0.2.1"
+PIPELINE_VERSION = "0.2.0"  # Web-only revisions must not invalidate existing drafts.
 
 
 def configure(data):
@@ -73,7 +76,7 @@ def check_environment(install=False):
 
 
 def settings(args):
-    return {"version": VERSION, "ocr": args.ocr, "lang": args.lang,
+    return {"version": PIPELINE_VERSION, "ocr": args.ocr, "lang": args.lang,
             "psm": args.psm, "limit": args.limit, "edition": args.edition}
 
 
@@ -94,6 +97,8 @@ def process(pdf, meta, args):
             print("기존 초안 보존", old["id"], directory)
             return
         raise RuntimeError("기존 기록의 파일이 누락되었거나 다릅니다. 별도 edition으로 재처리하세요.")
+    if args.cmd == "local":
+        admit_job("prepare")
     args.out = root() / "work"
     out = prepare(pdf, meta.copy(), args)
     m = read_json(out / "manifest.json")
@@ -109,10 +114,12 @@ def process(pdf, meta, args):
         "state": "trial" if args.limit is not None else "draft",
     }
     save_json(path, record)
+    snapshot()
     print("작업 ID", record["id"], "공개 편집 없음")
 
 
 def collect(args):
+    usage("prepare", require_room=True)
     from collect import NoIssue, fetch
     cache = records()
     def skip(meta):
@@ -129,7 +136,20 @@ def collect(args):
                         return True
         return False
 
-    args.skip_known = skip
+    blocked = None
+
+    def skip_or_reserve(meta):
+        nonlocal blocked
+        if blocked or skip(meta):
+            return True
+        try:
+            admit_job("prepare")
+        except TooMany as exc:
+            blocked = exc
+            return True
+        return False
+
+    args.skip_known = skip_or_reserve
     args.headed = False
     if args.cmd == "scheduled":
         args.date = datetime.now(KST).date() - timedelta(days=1)
@@ -145,6 +165,8 @@ def collect(args):
             return
         for pdf, meta in files:
             process(pdf, meta, args)
+        if blocked:
+            raise blocked
 
 
 @contextmanager
@@ -184,14 +206,21 @@ def review(args):
     sending = args.cmd == "publish"
     if sending and not hmac.compare_digest(args.confirm, job[5]):
         raise ValueError("검토한 내용이나 선택 범위가 달라졌습니다. check를 다시 실행하세요.")
+    if sending and record.get("last_confirm") == job[5]:
+        print("직전에 같은 내용과 범위로 게시 완료했습니다. 중복 요청 생략")
+        return
     with wiki_session():
+        if sending:
+            admit_job("publish")
         publish(job, sending)
     if sending:
         print("위키 처리 완료. 기존 문서는 유지했습니다.")
         record["state"] = "submitted"
         record["submitted_at"] = datetime.now(KST).isoformat(timespec="seconds")
         record["last_selection"] = args.pages or "index"
+        record["last_confirm"] = job[5]
         save_json(root() / "records" / (args.id + ".json"), record)
+        snapshot()
     else:
         print("온라인 점검 확인값", job[5])
 
@@ -199,7 +228,7 @@ def review(args):
 def parser():
     p = argparse.ArgumentParser(description=__doc__)
     sub = p.add_subparsers(required=True, dest="cmd")
-    for name in ("setup", "doctor", "list"):
+    for name in ("setup", "doctor", "list", "snapshot", "quota"):
         sub.add_parser(name)
     for name in ("fetch", "scheduled", "local"):
         m = sub.add_parser(name)
@@ -229,6 +258,9 @@ def parser():
 
 
 def main():
+    for key in list(os.environ):
+        if key.startswith("MW_OAUTH_") or key in ("KG_ADMIN_USER_IDS", "KG_REVIEW_SHA256"):
+            os.environ.pop(key)
     args = parser().parse_args()
     if args.cmd not in ("publish", "check"):
         for secret in list(os.environ):
@@ -242,6 +274,15 @@ def main():
                   f'{r["processed"]}/{r["total"]}', folder_of(r))
         return
     with exclusive():
+        if args.cmd == "quota":
+            print("관보 준비", label(usage("prepare")))
+            print("위키 게시", label(usage("publish")))
+            return
+        if args.cmd in ("snapshot", "setup"):
+            snapshot()
+            print("공개 현황 요약 갱신")
+            if args.cmd == "snapshot":
+                return
         if args.cmd in ("setup", "doctor"):
             check_environment(args.cmd == "setup")
         elif args.cmd in ("publish", "plan", "check"):
@@ -263,4 +304,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except TooMany as exc:
+        raise SystemExit(str(exc)) from None

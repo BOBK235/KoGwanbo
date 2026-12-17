@@ -1,4 +1,6 @@
-# KoGwanbo 0.2.0을 Windows에서 Toolforge에 올리기
+# KoGwanbo 0.2.1을 Windows에서 Toolforge에 올리기
+
+기존 0.2.0 운영자는 **6.1절**부터 확인하세요. 새로 배포할 때는 1~4절을 진행한 뒤 6절에서 검토자 로그인을 연결합니다. 웹에서 관보 원문을 보려면 전용 Wikimedia OAuth 앱 등록이 필요합니다.
 
 **기본 경로**는 공개 Git 저장소에 코드 올리기 → Toolforge 이미지 빌드 → 브라우저·OCR 확인 → 6쪽 시험 수집 → 웹 화면 확인입니다. 정기 수집과 위키 게시는 따로 켭니다. 첫 배포에는 위키 봇 비밀번호가 필요하지 않습니다.
 
@@ -88,7 +90,7 @@ Sample은 2026년 12월 17일 정호 등 해당 날짜의 권별 PDF를 내려�
 |---|---|
 | https://kogwanbo.toolforge.org/healthz | ok |
 | https://kogwanbo.toolforge.org/ | 관보 수집 현황, 시험 수집 6 / 313쪽 |
-| https://kogwanbo.toolforge.org/review | 관리자 키를 설정하지 않으면 404 |
+| https://kogwanbo.toolforge.org/review | OAuth 앱을 설정하지 않으면 404, 설정 후 비로그인 시 401과 로그인 링크 |
 
 웹 페이지가 필요 없으면 StartWeb을 생략하고 List 및 Logs만 사용해도 됩니다. 공개 화면에는 발행일, 호수, 권, 처리량과 상태가 표시됩니다. 명시적으로 공개를 원하지 않는 자료는 전용 도구에 넣지 마세요.
 
@@ -111,23 +113,117 @@ Sample은 2026년 12월 17일 정호 등 해당 날짜의 권별 PDF를 내려�
 
 최근 로그는 `.\Toolforge.ps1 @tf -Action Logs -Job kg-daily`로 봅니다. 사이트가 명시적으로 미발행을 알린 경우 NO_ISSUE를 기록합니다. 응답이 불명확하면 실패로 남깁니다. 여러 날짜를 자동으로 역추적하지 않으므로 빠진 날은 Fetch로 지정합니다. 정기 작업만 해제하려면 도구 셸에서 `toolforge jobs delete kg-daily`를 실행합니다. 다른 작업까지 지우는 flush는 사용하지 않습니다.
 
-## 6. 관리자용 원문 대조 화면
+## 6. Wikimedia OAuth로 원문 검토 권한 설정
 
-웹은 읽기 전용입니다. 관리 화면을 켜려면 비밀번호 관리자로 32자 이상의 무작위 영문·숫자 비밀번호를 만들어 보관합니다. 위키 계정 비밀번호를 재사용하지 마세요.
+### 6.1 기존 도구를 업데이트할 때
+
+0.2.1에서 공유 비밀번호 로그인을 제거했습니다. 검토자가 여러 명이면 각자 위키미디어 계정으로 로그인합니다. **OAuth 로그인은 원문·전사문 열람에만 사용합니다.** 웹에서는 수집, OCR, 원본 업로드, 위키 편집을 시작할 수 없습니다. 9절의 봇 비밀번호는 게시 작업에만 필요합니다.
+
+1. 2~3절에 따라 새 코드를 올리고 빌드 성공을 확인합니다. 새 이미지로 `kg setup`을 실행했다면 공개 요약이 이미 생겼습니다. 브라우저를 다시 설치할 필요가 없다면 `.\Toolforge.ps1 @tf -Action Snapshot`만 실행해도 됩니다. 교정한 초안을 다시 수집하지 마세요.
+2. 6.2~6.3절대로 OAuth 앱과 환경 변수를 구성한 뒤 웹을 재시작합니다. 바로 설정하기 어려우면 0.2.1로 먼저 재시작해 검토 경로를 닫아 두세요. 실행 중인 0.2.0에는 종전 인증 방식이 남아 있습니다.
+3. 로그인과 권한 확인이 끝나면 기존 도구에 `KG_REVIEW_SHA256`이 설정돼 있던 경우에만 도구 셸에서 `toolforge envvars delete KG_REVIEW_SHA256`으로 정리합니다. 이전 버전으로 되돌리면 공유 비밀번호 인증도 다시 활성화될 수 있습니다. 장애가 나면 검토 화면을 닫은 상태에서 설정을 점검하세요.
+4. 기존 예약 작업의 이미지와 중복 등록 여부를 확인합니다. 0.2.1을 사용해야 새 한도에 포함됩니다. 새 버전은 전사 조건과 기존 작업 ID를 그대로 사용합니다.
+
+**직접 올린 PDF를 다시 처리할 때** 기존 작업의 `source.json`에서 원문 주소를 확인하세요. 파일이 같아도 `--source`를 생략하거나 바꾸면 새 작업이 생기고 준비 한도에서 1건을 씁니다. 같은 작업을 이어 보려면 `kg list`에서 기존 ID를 찾아 검토하세요. 재실행하는 경우 원문 주소와 발행일·호수·권, 전사 설정을 모두 유지해야 중복으로 인식합니다.
+
+### 6.2 전용 앱 등록
+
+[메타위키 OAuth 2.0 앱 등록](https://meta.wikimedia.org/wiki/Special:OAuthConsumerRegistration/propose/oauth2)을 엽니다. KoCaseImport와 같은 변수 이름을 쓰지만 도구 계정과 OAuth 앱은 각각 별도로 만드세요. 클라이언트 ID나 비밀키를 공유하지 마세요.
+
+| 등록 항목 | 권장 입력 |
+|---|---|
+| 이름·설명 | KoGwanbo · 대한민국 관보 전사문 검토자 본인 확인 |
+| 프로젝트 URL | 실제 공개 소스 저장소 주소 |
+| 콜백 URL | `https://kogwanbo.toolforge.org/oauth/callback`. 도구명만 실제 값으로 바꾸고 끝에 슬래시를 붙이지 않습니다. |
+| 콜백 일치 방식 | 주소 전체 일치. 접두어 허용 해제 |
+| 클라이언트 종류 | 서버에서 키를 보관하는 기밀 클라이언트. 소유자 전용과 공개 클라이언트 선택 해제 |
+| 허용하는 OAuth 2.0 흐름 | `Authorization code`와 `Refresh token`. 이 도구는 발급받은 토큰을 프로필 조회 후 보관하거나 갱신하지 않습니다. |
+| 요청 권한 | `User identity verification only`에 해당하는 본인 확인만 선택. 이메일, 편집, 파일 업로드 권한 불필요 |
+
+발급 화면을 닫기 전에 클라이언트 ID와 비밀키를 안전하게 보관하세요. 실제 로그인 때 브라우저는 메타위키로 이동합니다. 도구는 고정된 메타위키 엔드포인트로 인증 코드를 교환하고 프로필의 `sub` 값을 읽습니다. 이 숫자가 **위키미디어 중앙 사용자 ID**입니다. 위키별 로컬 사용자 ID나 표시 이름을 넣으면 다른 계정에 권한을 줄 수 있습니다.
+
+### 6.3 Toolforge에 설정하기
+
+Windows PowerShell에서 도구 셸을 엽니다.
 
 ```powershell
 .\Toolforge.ps1 @tf -Action Shell
 ```
 
-이제 **도구 계정의 리눅스 셸**에서 아래 명령을 실행합니다. 비밀번호는 숨긴 입력창에서만 입력합니다. 화면에 출력되는 64자리 SHA-256 값을 두 번째 명령의 숨긴 입력창에 붙여넣습니다.
+이후 명령은 **도구 계정의 리눅스 셸에서 한 줄씩** 실행합니다. 먼저 아래 표에서 입력할 값을 준비합니다. 비밀키는 Git, 브라우저 주소, 메신저, 명령 인수에 남기지 마세요.
+
+| 변수 | 입력값 |
+|---|---|
+| `MW_OAUTH_CLIENT_ID` | 방금 등록한 KoGwanbo 앱의 클라이언트 ID |
+| `MW_OAUTH_CLIENT_SECRET` | 같은 앱의 비밀키 |
+| `MW_OAUTH_REDIRECT_URI` | 등록한 HTTPS 콜백 주소 전체 |
+| `KG_ADMIN_USER_IDS` | 검토를 허용한 중앙 사용자 ID를 쉼표로 구분한 목록. 처음에 본인 ID를 모르면 이 설정을 생략합니다. |
+
+아래 함수는 터미널에서 값을 숨겨 입력받고, 표준 입력으로 전달합니다. CLI가 저장한 값을 다시 출력할 수 있어 정상 출력은 숨깁니다. 명령이 실패하면 해당 변수를 다시 설정한 뒤 다음 단계로 넘어갑니다.
 
 ```bash
-python3 -c 'import getpass, hashlib; p=getpass.getpass("Review key: "); assert len(p)>=24; print(hashlib.sha256(p.encode()).hexdigest())'
-toolforge envvars create KG_REVIEW_SHA256
+set +x
+kg_set_var() {
+    local value
+    read -r -s -p "$1 입력 후 Enter > " value || return 1
+    printf '\n'
+    test -n "$value" || return 1
+    printf '%s' "$value" | toolforge envvars create "$1" >/dev/null
+}
+kg_set_var MW_OAUTH_CLIENT_ID
+kg_set_var MW_OAUTH_CLIENT_SECRET
+kg_set_var MW_OAUTH_REDIRECT_URI
+```
+
+ID를 이미 확인했다면 다음 줄도 실행합니다. ID를 모르면 이 줄을 건너뜁니다.
+
+```bash
+kg_set_var KG_ADMIN_USER_IDS
+```
+
+웹이 실행 중이면 아래 명령을 실행합니다. 아직 시작하지 않았다면 `restart`를 `start`로 바꿉니다.
+
+```bash
 toolforge webservice buildservice restart --mount=all
 ```
 
-브라우저에서 `https://kogwanbo.toolforge.org/review`로 이동하고 사용자명 `review`와 원래의 무작위 비밀번호로 인증합니다. 해시값을 비밀번호로 넣지 마세요. 작업 ID별로 PDF의 해당 쪽 이미지와 전사문, OCR 후보를 대조할 수 있습니다. 브라우저에서 인증을 끝내려면 사용한 비공개 창을 닫으세요. 인증 정보는 URL, Git 또는 명령 인수에 넣지 않습니다.
+1. 기본 주소의 `/review`를 열고 **위키미디어로 로그인**을 누릅니다. 검토 권한을 아직 부여하지 않았다면 인증 후 **403** 화면에 본인의 중앙 사용자 ID가 표시됩니다. 허용 목록이 비어 있으면 누구도 원문을 볼 수 없습니다. 최초 로그인한 사람에게 자동으로 권한을 부여하지 않습니다.
+2. 셸에서 `kg_set_var KG_ADMIN_USER_IDS`를 실행해 확인한 ID를 입력하고 웹을 다시 시작합니다. 다른 사람의 ID는 메타위키에서 해당 계정과 맞는지 독립적으로 확인하세요. 이 명령은 목록 전체를 교체하므로 기존에 계속 허용할 ID도 함께 입력합니다. SSH 연결을 새로 열면 함수를 다시 정의합니다.
+3. 다시 로그인해서 목록, 원문 이미지와 전사 초안을 확인합니다. **로그아웃** 후 같은 이미지 주소로 직접 접근해도 인증을 요구해야 합니다. 로그아웃은 KoGwanbo 세션에만 적용됩니다.
+4. 권한을 회수할 때는 목록에서 대상 ID를 제외하고 재시작합니다. 모두 회수하려면 `toolforge envvars delete KG_ADMIN_USER_IDS` 후 재시작합니다. 로그인 자체를 닫으려면 `MW_OAUTH_CLIENT_SECRET`을 제거하고 재시작합니다. 키 유출이 의심되면 메타위키에서도 키를 폐기·교체하세요.
+
+### 6.4 요청 제한
+
+KoCaseImport 0.4.0의 준비·게시 기준에 맞춰 최근 24시간을 계산합니다. **80건에서 경고하고 100건까지 허용합니다.** 101번째 신규 요청은 가장 오래된 건이 24시간을 채울 때까지 보류됩니다. 자정에 일괄 초기화하지 않습니다.
+
+| 구분 | 집계 기준과 1건의 의미 |
+|---|---|
+| 원문 검토 | OAuth 중앙 사용자 ID별 100건. 처음 연 관보 작업 ID 하나가 1건입니다. 직접 이미지 열기도 포함합니다. 같은 작업의 다른 쪽, 이미지, 새로고침, 로그아웃 후 재방문은 추가로 세지 않습니다. 서로 다른 시험본·재처리본은 작업 ID가 다릅니다. |
+| 관보 준비 | 도구 계정 전체 100건. `fetch`·`scheduled`·`local`이 함께 사용합니다. 정호·별권은 PDF별 1건입니다. 시험 수집과 강제 재다운로드도 포함합니다. 통상적인 중복 건너뛰기는 차감하지 않습니다. |
+| 실제 게시 | 도구 계정 전체 100건. 검토 확인값을 통과한 `publish` 한 번이 1건입니다. 한 번에 선택한 쪽 수와 무관합니다. 직전 성공과 확인값이 같은 중복 요청은 생략합니다. `plan`·`check`는 게시 한도를 쓰지 않습니다. |
+
+예약 작업과 셸 명령에는 웹 로그인 주체가 없어 도구의 한도를 공유합니다. 준비와 게시는 독립적으로 계산합니다. 작업을 허용한 뒤 다운로드·전사·게시가 실패해도 그 시도는 남습니다. 웹에서 한도를 넘으면 HTTP 429와 `Retry-After` 헤더를 반환합니다. 셸 작업은 남은 초를 알리고 종료합니다. 여러 권을 받다가 한도에 도달하면 이미 받은 권을 먼저 처리합니다. 나머지는 시간이 지난 뒤 같은 날짜로 다시 실행하세요.
+
+검토 사용량은 로그인한 화면에 표시합니다. 준비·게시 사용량은 Windows에서 `.\Toolforge.ps1 @tf -Action Quota`로 작업을 실행하고 출력된 작업 이름을 `-Action Logs -Job`에 넣어 확인합니다. 리눅스 셸에서는 7절 함수로 `kg_job quota quota`를 실행합니다.
+
+`kogwanbo-data/usage/`에 최근 접수 시각과 검토 작업 ID를 기록합니다. 사용자별 파일명에 중앙 ID의 SHA-256 값을 사용합니다. 이 값은 익명성을 보장하지 않습니다. 원문·비밀번호·OAuth 토큰은 이 기록에 넣지 않습니다. 만료 항목은 다음 접근 때 정리합니다. 공유 저장소를 유지하면 재시작 후에도 한도가 이어집니다. 첫 실행 시 기존 작업의 완료 시각과 마지막 게시 시각을 사용해 가능한 범위에서 최근 24시간을 복원합니다. 이전 버전에서 기록하지 않은 실패나 같은 작업의 과거 게시 횟수는 복원할 수 없습니다.
+
+### 6.5 짧은 시간에 몰리는 요청과 운영 한계
+
+아래 분당 값은 KoGwanbo 웹에 추가한 기본값입니다. 앞의 24시간 작업 한도와 독립적입니다.
+
+| 최근 60초 동안의 요청 | 한도 |
+|---|---|
+| 로그인 시작 / 콜백 / 미인증 검토 요청 | 웹 프로세스 전체에서 각각 20 / 30 / 60회 |
+| 공개 현황 | 웹 프로세스 전체 240회. 별도 상태 확인 경로 `/healthz`는 10초에 한 번만 저장소를 점검해 응답을 재사용 |
+| 로그인한 검토 요청 | 중앙 ID당 120회. 그중 이미지 생성은 최대 30회 |
+| 동시 처리 | 웹 프로세스에서 OAuth 교환 1건과 원본 렌더링 1건까지 각각 허용. 이미 처리 중인 같은 종류의 요청은 429로 응답 |
+
+- 로그인 시도는 10분 안에 한 번만 사용할 수 있습니다. 세션은 30분간 사용하지 않거나 발급 후 12시간이 지나면 만료됩니다. 계정당 최대 10개, 전체 최대 5,000개입니다. 세션 쿠키는 HTTPS에서만 전달되며 `HttpOnly`와 `SameSite=Lax`를 사용합니다.
+- **웹 인스턴스 1개와 Gunicorn 워커 1개**를 유지하세요. 로그인 상태와 분당 제한은 프로세스 메모리에 있습니다. 재시작하면 다시 로그인해야 합니다. 여러 워커를 쓰려면 로그인 상태와 분당 제한도 공유 저장소로 옮겨야 합니다.
+- 공개 화면은 `overview.json`에 미리 생성한 누적 집계와 최근 100건만 표시합니다. 서버 캐시 60초와 브라우저 캐시 30초 때문에 변경 반영에 시간이 걸립니다. 원문과 검토 정보는 캐시를 허용하지 않습니다. 이미지 HEAD 요청은 PDF를 렌더링하지 않습니다.
+- 전달된 IP 헤더를 사용자 식별에 사용하지 않습니다. 로그인 전에는 공통 한도를 쓰므로 요청이 집중되면 정상 방문자도 기다릴 수 있습니다. 이 제한으로 네트워크 수준의 DDoS를 차단할 수는 없습니다. 서비스 가용성이 떨어지면 [Toolforge 지원](https://wikitech.wikimedia.org/wiki/Help:Cloud_Services_communication)을 요청하세요.
+- 웹과 작업이 같은 Toolforge 계정에서 실행됩니다. 프로세스가 불필요한 환경 변수를 제거해도 도구 유지관리자와 같은 계정의 다른 프로세스까지 격리하지는 못합니다. 게시가 필요할 때만 봇 키를 설정하고 유지관리자 권한을 최소화하세요. 콜백의 전체 URL, 쿠키, 요청 헤더가 로그나 오류 보고서에 남지 않도록 운영 설정도 확인하세요.
 
 ## 7. 수동 명령으로 배포하거나 특정 권만 처리하기
 
@@ -228,9 +324,10 @@ kg_job plan plan "$ID" --pages 6
 [특수:봇 비밀번호](https://ko.wikisource.org/wiki/특수:봇비밀번호)에서 해당 계정에 필요한 편집·새 문서 생성·파일 업로드 권한을 부여합니다. 같은 계정으로 양쪽 위키에서 로그인할 수 있어야 합니다. 개인 로그인 비밀번호를 사용하지 않습니다. 다음 명령마다 숨긴 입력창이 뜹니다.
 
 ```bash
-toolforge envvars create KG_BOT_USER
-toolforge envvars create KG_BOT_SUFFIX
-toolforge envvars create KG_BOT_PASSWORD
+# 6.3절의 kg_set_var 함수를 현재 셸에 먼저 정의합니다.
+kg_set_var KG_BOT_USER
+kg_set_var KG_BOT_SUFFIX
+kg_set_var KG_BOT_PASSWORD
 ```
 
 예를 들어 봇 로그인 이름이 `ExampleBot@KoGwanbo`라면 차례대로 `ExampleBot`, `KoGwanbo`, 발급받은 봇 비밀번호만 입력합니다. 환경 변수는 도구 전체에 전달되므로 도구 유지관리자에게만 접근을 허용하세요. 새 작업에서 Pywikibot 설정은 임시 디렉터리에 생성됩니다. 명령·저장소·로그에 비밀번호를 넣지 않습니다.
@@ -259,7 +356,11 @@ kg_job submit publish "$ID" --pages 6 --confirm 실제확인값
 | 빌드 실패 | 공개 HTTPS Git URL, main 브랜치, 최상위 파일, `toolforge build logs`를 확인합니다. |
 | Chromium 실행 실패 | Setup 로그에서 브라우저 다운로드와 누락된 공유 라이브러리를 확인합니다. 의존성은 project.toml에서 수정 후 재빌드합니다. |
 | 한국어 OCR 누락 | Doctor 로그, tesseract-ocr-kor와 TESSDATA_PREFIX를 확인합니다. 이미 보류된 권은 `--edition 2`로 다시 처리합니다. |
-| 웹 503 또는 작업 목록이 비어 있음 | 웹과 작업의 `--mount=all` 및 `$HOME/kogwanbo-data/records`를 확인합니다. |
+| 웹 503 또는 공개 집계가 오래됨 | 웹과 작업의 `--mount=all`, `$HOME/kogwanbo-data/records`, `overview.json`을 확인합니다. 필요하면 Snapshot을 실행하고 캐시 갱신을 기다립니다. |
+| 검토 화면 404 | 세 OAuth 변수, 콜백 주소와 실제 도구 주소, 허용 목록의 숫자 형식, 웹 재시작을 확인합니다. |
+| 인증 후 403 | 6.3절에서 본인의 중앙 사용자 ID를 확인하고 검증된 ID만 허용합니다. |
+| 콜백 400 또는 502 | 같은 브라우저에서 10분 안에 로그인을 다시 시작합니다. 앱의 비밀키와 콜백 주소, 워커 수를 확인합니다. 콜백 URL은 공유하지 마세요. |
+| 429 또는 작업 한도 도달 | 화면이나 작업 로그에 나온 초만큼 기다립니다. 수동 반복 요청과 자동 무한 재시도를 피하세요. |
 | 이름이 같은 작업이 이미 있음 | `toolforge jobs list`로 활성 상태를 먼저 확인합니다. kg-daily 중복 등록은 피합니다. |
 | 휴간과 조회 오류 구분 필요 | 전자관보의 일자별 화면에서 확인합니다. 미확인 날짜를 자동으로 휴간 처리하지 않습니다. |
 | 저장량이 늘어남 | `du -sh "$HOME/kogwanbo-data/"*`로 확인합니다. 원본·교정본을 자동 삭제하지 않습니다. |
@@ -268,6 +369,8 @@ kg_job submit publish "$ID" --pages 6 --confirm 실제확인값
 
 ### 공식 참고 자료
 
+- [Wikimedia API 인증과 OAuth 2.0 등록](https://www.mediawiki.org/wiki/Wikimedia_APIs/Authentication)
+- [MediaWiki OAuth 사용자 프로필과 중앙 사용자 ID](https://www.mediawiki.org/wiki/OAuth/For_Developers)
 - [Toolforge 시작과 SSH 접속](https://wikitech.wikimedia.org/wiki/Help:Toolforge/Quickstart)
 - [Build Service와 시스템 패키지](https://wikitech.wikimedia.org/wiki/Help:Toolforge/Build_Service)
 - [작업 실행과 예약](https://wikitech.wikimedia.org/wiki/Help:Toolforge/Jobs_framework)

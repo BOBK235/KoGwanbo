@@ -2,6 +2,7 @@
 import json
 import os
 import re
+import tempfile
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -31,6 +32,20 @@ def read_json(path):
     return json.loads(path.read_text(encoding="utf-8-sig"))
 
 
+def save_json(path, data):
+    tmp = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
+                                         prefix=".write-", delete=False) as stream:
+            tmp = Path(stream.name)
+            json.dump(data, stream, ensure_ascii=False, indent=2)
+            stream.write("\n")
+        os.replace(tmp, path)
+    finally:
+        if tmp is not None:
+            tmp.unlink(missing_ok=True)
+
+
 def valid_id(value):
     if not re.fullmatch("[0-9a-f]{16}", value):
         raise ValueError("작업 ID는 소문자 16자리 16진수입니다.")
@@ -57,10 +72,32 @@ def records():
     return sorted(rows, key=lambda r: (r["date"], r["finished"]), reverse=True)
 
 
+def snapshot():
+    """Build only on the job side. Do not include IDs, paths, hashes or OCR."""
+    rows = records()
+    summary = {"count": len(rows), "processed": sum(r["processed"] for r in rows),
+               "held": sum(r["held"] for r in rows), "rows": []}
+    for row in rows[:100]:
+        item = {k: str(row[k])[:64] for k in ("date", "number", "volume")}
+        for k in ("processed", "total", "toc", "held"):
+            item[k] = int(row[k])
+        if row["state"] not in ("trial", "draft", "submitted"):
+            raise ValueError("알 수 없는 작업 상태")
+        item["state"] = row["state"]
+        summary["rows"].append(item)
+    save_json(root() / "overview.json", summary)
+
+
 @contextmanager
 def exclusive():
     """POSIX record lock은 작업 프로세스가 종료되면 자동 해제된다."""
-    with (root() / "worker.lock").open("a+b") as handle:
+    with file_lock(root() / "worker.lock"):
+        yield
+
+
+@contextmanager
+def file_lock(path):
+    with path.open("a+b") as handle:
         try:
             if os.name == "nt":
                 import msvcrt

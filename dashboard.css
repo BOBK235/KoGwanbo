@@ -42,3 +42,28 @@ details{margin:14px 0}
 summary{cursor:pointer;font-weight:600}
 .numbers a{display:inline-block;padding:4px 8px;min-width:40px;text-align:center}
 @media(max-width:780px){.spread{grid-template-columns:1fr}.metrics{gap:6px}.metrics div{padding:10px}.metrics span{font-size:.78rem}strong{font-size:1.4rem}main{padding-block:18px}nav span{display:none}th,td{padding:10px}.pager{gap:.7rem}}
+nav{flex-wrap:wrap;padding-block:10px}
+.button+.account{margin-left:0}
+.panel{background:#fff;border:1px solid #dbe3e8;border-radius:12px;margin:22px 0;padding:26px;min-width:0;overflow-wrap:anywhere}
+.panel small{display:block;margin-bottom:0}
+.hero,.actions,.heading,.controls{display:flex;align-items:center;flex-wrap:wrap;gap:16px}
+.hero,.heading{justify-content:space-between}
+.hero{background:#e5f4ef;border-color:#c6e7df}
+.hero h2{font-size:1.52rem;letter-spacing:-.04em;margin-bottom:6px}
+.hero p,.heading h2{margin:0}
+.heading{margin-block:23px 12px}
+.personal{grid-template-columns:repeat(2,minmax(0,1fr))}
+.personal small{display:block;margin:6px 0 0}
+.controls{align-items:end;margin-bottom:14px}
+.controls label{flex:1 1 170px}
+.settings{display:grid;gap:16px}
+.settings label,.controls label{font-weight:600;line-height:1.6}
+.settings input:not([type=checkbox]),.controls input,form.settings select,form.controls select{display:block;width:100%;max-width:600px;background:#fff;color:inherit;font:inherit;font-weight:400;border:1px solid #a1b5c0;border-radius:6px;padding:9px;margin-top:6px;min-height:46px}
+input[type=checkbox]{width:18px;height:18px;vertical-align:middle;accent-color:#096661}
+.settings button,.controls button,.secondary{justify-self:start;padding:10px 18px;border:1px solid #096661;border-radius:6px}
+.secondary{text-decoration:none}
+.commit{background:#984117;border-color:#984117!important}
+button:disabled{cursor:not-allowed;background:#526775;border-color:#526775!important}
+.actions{margin-bottom:16px}
+:focus-visible{outline:3px solid #ce8320;outline-offset:3px}
+@media(max-width:650px){.panel{padding:15px}.controls,.actions,.pager{flex-wrap:wrap}.controls label{flex-basis:100%}.actions{gap:10px}nav{gap:8px}.account button,.button{padding:5px 7px;font-size:.8rem}.brand{font-size:1.15rem}.personal small{font-size:.8rem}}

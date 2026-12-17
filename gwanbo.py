@@ -1,4 +1,4 @@
-"""KoGwanbo 0.2.1 — 전자관보를 위키문헌 검토용 초안으로 변환."""
+"""KoGwanbo 0.3.0 — 전자관보를 위키문헌 검토용 초안으로 변환."""
 from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path

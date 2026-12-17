@@ -146,6 +146,8 @@ def run_pdf(path, meta, options, out, save_json):
         total = len(doc.pages)
         if not total:
             raise ValueError("비어 있는 PDF입니다.")
+        if total > getattr(options, "max_pages", total):
+            raise ValueError("처리할 수 있는 PDF 쪽수를 초과했습니다.")
         pages = out / "pages"
         pages.mkdir(exist_ok=True)
         rows = []
@@ -158,6 +160,11 @@ def run_pdf(path, meta, options, out, save_json):
                         raise ValueError("중간 결과의 PDF 순번이 다릅니다.")
                 else:
                     row = one_page(page, meta, seq, options)
+                    if getattr(options, "max_pages", None):
+                        size = len(json.dumps(row, ensure_ascii=False).encode("utf-8"))
+                        options.output_size = getattr(options, "output_size", 0) + size
+                        if size > 512 * 1024 or options.output_size > 12 * 1024**2:
+                            raise ValueError("전사문 용량 한도를 초과했습니다.")
                     save_json(target, row)
                 rows.append(row)
             finally:

@@ -1,4 +1,4 @@
-"""Read-only dashboard. Never route a web request to a collection or edit."""
+"""Public CLI snapshot, private user workspace and separate operator review."""
 from hashlib import sha256
 from html import escape
 from io import BytesIO
@@ -10,6 +10,8 @@ import re
 import sys
 import time
 
+import jobs
+import portal
 from limits import Burst, TooMany, label, usage, WARN
 from oauth_login import (ReviewAuth, InvalidLogin, ProviderError, cookie,
                          SESSION, SESSION_TTL, PENDING)
@@ -35,16 +37,16 @@ NOT_FOUND = ("404 Not Found", "text/plain", "찾을 수 없습니다.", [])
 
 
 def shell(title, content, user=None):
-    link = '<a class="button" href="/review">관리자 검토</a>' if AUTH.enabled else ""
+    link = '<a class="button" href="/my">내 작업함 · 로그인</a>' if AUTH.enabled else ""
     if user:
-        link = f"""<form class="account" method="post" action="/logout">
+        link = f"""<a class="button" href="/my">내 작업함</a><form class="account" method="post" action="/logout">
         <span>{escape(user.username)}</span><input type="hidden" name="csrf" value="{user.csrf}">
         <button>로그아웃</button></form>"""
     return f"""<!doctype html><html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{escape(title)} · KoGwanbo</title><link href="/style.css" rel="stylesheet"></head>
 <body><header><nav><a class="brand" href="/">KoGwanbo</a><span>한국어 위키문헌</span>{link}</nav></header>
-<main>{content}</main><footer>KoGwanbo 0.2.1 · 이 화면은 읽기 전용입니다. 한국 표준시 기준</footer></body></html>"""
+<main>{content}</main><footer>KoGwanbo 0.3.0 · 한국 표준시 기준</footer></body></html>"""
 
 
 def meter(n):
@@ -71,7 +73,7 @@ def overview(data, user=None, page=1):
             status = "<p>아래 표에는 최근 100건만 표시합니다.</p>"
     title = "전사문 검토" if private else "대한민국 관보 수집 현황"
     desc = ("관보를 선택하면 원본과 전사 초안을 나란히 볼 수 있습니다." if private else
-            "시험 수집과 재처리 기록을 포함한 누적 작업량입니다. 위키 게시 여부는 각 문서에서 확인하세요.")
+            "운영자가 수집한 관보의 집계입니다. 개인 작업은 본인의 작업함에서만 볼 수 있습니다.")
     metrics = "".join(f"<div><span>{k}</span><strong>{v:,}</strong></div>" for k,v in
                       (("작업 수",count),("처리한 쪽",pages),("OCR 보류 쪽",held)))
     body = []
@@ -84,7 +86,12 @@ def overview(data, user=None, page=1):
 <td>{r["processed"]:,} / {r["total"]:,}</td><td>{r["toc"]:,}</td>
 <td>{r["held"]:,}</td><td><span class="state">{STATES[r["state"]]}</span></td></tr>""")
     entries = "".join(body) or '<tr><td colspan="6">처리된 관보가 없습니다. 첫 수집 작업을 실행하세요.</td></tr>'
-    return shell(title, f"""<h1>{title}</h1><p>{desc}</p>{status}<section class="metrics">{metrics}</section>
+    intro = ""
+    if not private and AUTH.enabled:
+        intro = """<section class="panel hero"><div><h2>대한민국 관보를 위키문헌으로</h2>
+        <p>위키미디어 계정으로 로그인해 원본을 받고 전사문을 검토하세요. 공개할 범위는 직접 정합니다.</p></div>
+        <a class="login" href="/my">내 작업함 열기 →</a></section>"""
+    return shell(title, f"""{intro}<h1>{title}</h1><p>{desc}</p>{status}<section class="metrics">{metrics}</section>
 <div class="list"><table><thead><tr><th>발행일</th><th>관보</th><th>처리 / 전체 쪽</th>
 <th>목차 후보</th><th>OCR 보류</th><th>상태</th></tr></thead><tbody>{entries}</tbody></table></div>{pager}""", user)
 
@@ -106,7 +113,9 @@ def render_page(folder, seq):
 
 def detail(r, folder, seq, user, used):
     job = r["id"]
-    prefix = f"/review/{job}/"
+    prefix = f"/my/{job}/" if used is None else f"/review/{job}/"
+    back = f'<a href="/my/{job}">← 관보 상세 · 게시 범위 선택</a>' if used is None else '<a href="/review">← 검토 목록</a>'
+    display = "" if used is None else meter(used)
     row = read_json(folder / "pages" / f"{seq:04d}.json")
     m = read_json(folder / "manifest.json")
     title = f"제{r['number']}호 · {r['volume']} · {seq}쪽"
@@ -116,8 +125,8 @@ def detail(r, folder, seq, user, used):
     options = "".join(f'<option value="{n}"{" selected" if n == seq else ""}>{n}쪽</option>'
                       for n in range(1, r["processed"]+1))
     flags = " · ".join(row["flags"]) or "자동 표시 없음"
-    return shell(title, f"""<a href="/review">← 검토 목록</a>
-<h1>{escape(title)}</h1>{meter(used)}<div class="pager">{prev}
+    return shell(title, f"""{back}
+<h1>{escape(title)}</h1>{display}<div class="pager">{prev}
 <form action="{prefix}go" method="get"><select aria-label="PDF 쪽 번호" name="p">{options}</select>
 <button>이동</button></form>{nxt}</div>
 <p>{escape(r['date'])} · {job} · {escape(row['method'].upper())} · {escape(flags)}</p>
@@ -216,16 +225,11 @@ def callback(env):
             '<h1>로그인을 완료하지 못했습니다.</h1><a href="/oauth/login">다시 로그인</a>'), [cookie(PENDING)]
     except ProviderError:
         return "502 Bad Gateway", "text/html", shell("로그인 실패",
-            '<h1>위키미디어 계정을 확인할 수 없습니다.</h1><a href="/review">다시 시도</a>'), [cookie(PENDING)]
+            '<h1>위키미디어 계정을 확인할 수 없습니다.</h1><a href="/my">다시 시도</a>'), [cookie(PENDING)]
     finally:
         EXCHANGE_LOCK.release()
-    if not sid:
-        body = shell("접근 권한 없음", f"""<h1>검토 권한이 없습니다.</h1>
-        <p>로그인한 계정의 중앙 사용자 ID는 <strong>{uid}</strong>입니다.</p>
-        <p>검토에 참여하려면 도구 관리자에게 이 번호를 알려 주세요.</p>""")
-        return "403 Forbidden", "text/html", body, [cookie(PENDING), cookie(SESSION)]
     return "303 See Other", "text/plain", "", [
-        ("Location", "/review"), cookie(PENDING), cookie(SESSION, sid, SESSION_TTL)]
+        ("Location", "/my"), cookie(PENDING), cookie(SESSION, sid, SESSION_TTL)]
 
 
 def health():
@@ -246,8 +250,10 @@ def health():
 
 def route(env):
     path, method = env.get("PATH_INFO", ""), env["REQUEST_METHOD"]
-    methods = ("POST",) if path == "/logout" else (
-        ("GET",) if path in ("/oauth/login", "/oauth/callback") else ("GET", "HEAD"))
+    AUTH.expire()
+    methods = ("GET", "HEAD", "POST") if path == "/my" or path.startswith("/my/") else (
+        ("POST",) if path == "/logout" else (
+        ("GET",) if path in ("/oauth/login", "/oauth/callback") else ("GET", "HEAD")))
     if method not in methods:
         return "405 Method Not Allowed", "text/plain", "지원하지 않는 요청입니다.", [("Allow", ", ".join(methods))]
     if path == "/style.css":
@@ -270,13 +276,19 @@ def route(env):
             return "303 See Other", "text/plain", "", AUTH.logout(env)
         except InvalidLogin:
             return "403 Forbidden", "text/plain", "로그아웃 요청을 확인하세요.", []
-    if path == "/review" or path.startswith("/review/"):
+    if path in ("/my", "/review") or path.startswith(("/review/", "/my/")):
         user = AUTH.current(env)
         if not user:
             BURST.take("anonymous", 60)
-            return "401 Unauthorized", "text/html", shell("로그인 필요", """<h1>관리자 검토</h1>
-            <p>허용된 위키미디어 계정으로 로그인하면 관보 원문과 전사문을 볼 수 있습니다.</p>
+            return "401 Unauthorized", "text/html", shell("로그인 필요", """<h1>내 관보 작업함</h1>
+            <p>위키미디어 계정으로 누구나 관보를 수집하고 검토할 수 있습니다. 게시에는 본인의 위키 권한이 필요합니다.</p>
             <a class="login" href="/oauth/login">위키미디어로 로그인</a>"""), []
+        if path == "/my" or path.startswith("/my/"):
+            return portal.route(env, AUTH, user, shell, detail, render_page, IMAGE_LOCK)
+        if user.uid not in AUTH.admins:
+            if path == "/review":
+                return "303 See Other", "text/plain", "", [("Location", "/my")]
+            return NOT_FOUND
         return review(env, user)
     return NOT_FOUND
 
@@ -284,6 +296,11 @@ def route(env):
 def application(environ, start_response):
     try:
         status, mime, content, extra = route(environ)
+    except InvalidLogin:
+        status, mime, content, extra = "403 Forbidden", "text/plain", "로그인과 요청의 유효성을 확인하세요.", []
+    except jobs.Invalid as exc:
+        status = "409 Conflict" if isinstance(exc, jobs.Conflict) else "400 Bad Request"
+        mime, content, extra = "text/html", shell("작업 확인", f'<h1>작업을 확인하세요</h1><p>{escape(str(exc))}</p><a href="/my">내 작업함</a>'), []
     except TooMany as exc:
         status, mime, content, extra = ("429 Too Many Requests", "text/plain", str(exc),
                                        [("Retry-After", str(exc.retry))])
@@ -292,16 +309,19 @@ def application(environ, start_response):
     except Exception as exc:
         print("dashboard", type(exc).__name__, file=sys.stderr)
         status, mime, content, extra = "503 Service Unavailable", "text/plain", "저장소와 설정을 확인하세요.", []
+    file = isinstance(content, portal.Download)
     raw = content.encode("utf8") if isinstance(content, str) else (content or b"")
     # Same-origin POSTs carry the browser's Origin. Never forward the callback URL.
-    referrer = "same-origin" if environ.get("PATH_INFO", "").startswith("/review") else "no-referrer"
+    referrer = "same-origin" if environ.get("PATH_INFO", "").startswith(("/my","/review")) else "no-referrer"
     headers = [("Content-Type", mime + ("; charset=utf-8" if mime.startswith("text/") else "")),
                ("X-Content-Type-Options", "nosniff"), ("Referrer-Policy", referrer),
                ("X-Robots-Tag","noindex, nofollow"),
                ("Content-Security-Policy", "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")]
     if content is not None and not status.startswith("304"):
-        headers.append(("Content-Length", str(len(raw))))
+        headers.append(("Content-Length", str(content.length if file else len(raw))))
     if not any(k == "Cache-Control" for k, _ in extra):
         headers.append(("Cache-Control", "private, no-store"))
     start_response(status, headers + extra)
-    return [b"" if environ.get("REQUEST_METHOD") == "HEAD" else raw]
+    if environ.get("REQUEST_METHOD") == "HEAD":
+        return [b""]
+    return content if file else [raw]

@@ -26,10 +26,14 @@ class Burst:
     def __init__(self):
         self.lock = Lock()
         self.events = {}
+        self.cleaned = 0
 
     def take(self, key, limit):
         with self.lock:
             now = time.monotonic()
+            if now >= self.cleaned:
+                self.events = {k: v for k, v in self.events.items() if v and v[-1] > now - 60}
+                self.cleaned = now + 60
             queue = self.events.setdefault(key, deque())
             while queue and queue[0] <= now - 60:
                 queue.popleft()

@@ -96,16 +96,16 @@ def exclusive():
 
 
 @contextmanager
-def file_lock(path):
+def file_lock(path, *, blocking=False):
     with path.open("a+b") as handle:
         try:
             if os.name == "nt":
                 import msvcrt
                 handle.seek(0)
-                msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+                msvcrt.locking(handle.fileno(), msvcrt.LK_LOCK if blocking else msvcrt.LK_NBLCK, 1)
             else:
                 import fcntl
-                fcntl.lockf(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                fcntl.lockf(handle, fcntl.LOCK_EX if blocking else fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError as exc:
             raise RuntimeError("다른 작업 실행 중이거나 파일 잠금을 사용할 수 없습니다.") from exc
         yield

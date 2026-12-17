@@ -10,7 +10,8 @@ $items = @(
     '.gitattributes','.gitignore','.python-version','LICENSE','README.md','TOOLFORGE.md',
     'Procfile','project.toml','service.template','requirements.txt',
     'collect.py','gwanbo.py','transcribe.py','publish.py','tf.py','dashboard.py',
-    'dashboard.css','storage.py','oauth_login.py','limits.py','Send-Source.ps1','Toolforge.ps1'
+    'dashboard.css','storage.py','oauth_login.py','limits.py','Send-Source.ps1','Toolforge.ps1',
+    'jobs.py','harvest.py','portal.py','posting.py','wiki_api.py','OAUTH.md'
 )
 if ($Repository -match '[\r\n]' -or $SshRemote -match '[\r\n]') { throw 'Invalid remote' }
 foreach ($name in $items) {
@@ -58,6 +59,6 @@ Invoke-KoGit -Arguments (@('-C',$dest,'add','--') + $items)
 & git -C $dest diff --cached --quiet
 if ($LASTEXITCODE -eq 0) { Write-Host 'No changes.'; return }
 if ($LASTEXITCODE -ne 1) { throw 'Cannot inspect the staging area.' }
-Invoke-KoGit -Arguments @('-C',$dest,'commit','-m','Deploy KoGwanbo 0.2.1 for Toolforge')
+Invoke-KoGit -Arguments @('-C',$dest,'commit','-m','Deploy KoGwanbo 0.3.0 for Toolforge')
 Invoke-KoGit -Arguments @('-C',$dest,'push','origin','HEAD:refs/heads/main')
 Write-Host 'Published main. Next: Toolforge.ps1 -Action Build'

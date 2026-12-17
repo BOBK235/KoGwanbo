@@ -4,7 +4,7 @@ param(
     [Parameter(Mandatory=$true)][ValidatePattern('^[a-z][a-z0-9_-]{0,63}$')][string]$ShellUser,
     [ValidatePattern('^[a-z][a-z0-9-]{0,47}$')][string]$Tool = 'kogwanbo',
     [Parameter(Mandatory=$true)]
-    [ValidateSet('Build','BuildStatus','Images','Setup','Doctor','Sample','Fetch','Schedule','StartWeb','RestartWeb','List','Snapshot','Quota','Status','Logs','Shell')]
+    [ValidateSet('Build','BuildStatus','Images','Setup','Doctor','Sample','Fetch','Schedule','StartWeb','RestartWeb','List','Snapshot','Quota','Status','Logs','Shell','StartWorker','RestartWorker')]
     [string]$Action,
     [ValidatePattern('^https://[a-zA-Z0-9.-]+/(?:[a-zA-Z0-9_.-]+/)+[a-zA-Z0-9_.-]+$')][string]$Repository,
     [ValidatePattern('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')][string]$Date,
@@ -37,6 +37,8 @@ switch ($Action) {
     }
     'Schedule' { $task = "toolforge jobs run kg-daily --image $image --mount=all --command 'kg scheduled' --mem 2Gi --cpu 1 --retry 0 --timeout 14400 --schedule '@daily'" }
     'StartWeb' { $task = 'toolforge webservice buildservice start --mount=all' }
+    'StartWorker' { $task = "toolforge jobs run kg-web-worker --image $image --mount=all --command 'kgworker' --mem 2Gi --cpu 1 --continuous" }
+    'RestartWorker' { $task = 'toolforge jobs restart kg-web-worker' }
     'RestartWeb' { $task = 'toolforge webservice buildservice restart --mount=all' }
     'List' { $jobCommand = 'kg list' }
     'Snapshot' { $jobCommand = 'kg snapshot' }

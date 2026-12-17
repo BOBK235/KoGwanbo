@@ -1,61 +1,37 @@
-# KoGwanbo 0.2.1
+# KoGwanbo 0.3.0
 
-대한민국 전자관보의 정호·별권을 수집하고, 한국어 위키문헌에서 교정할 초안을 준비하는 도구입니다. [Toolforge 설치와 운영](TOOLFORGE.md) 6절에 Wikimedia OAuth 등록과 요청 제한 설정을 정리했습니다.
+대한민국 전자관보의 권별 PDF를 내려받고 한국어 위키문헌 전사 초안을 만드는 Toolforge 도구입니다. 로그인한 사용자는 각자 관보를 준비하고, 원본을 확인한 뒤 자기 계정으로 공용과 위키문헌에 게시할 수 있습니다.
 
-**0.2.0에서 올릴 때** 공유 비밀번호 인증이 종료됩니다. 전용 OAuth 앱과 중앙 사용자 ID 허용 목록이 있어야 원문을 볼 수 있습니다. 기존 초안은 보존합니다. 빌드 후 웹을 재시작하기 전에 새 이미지에서 한 번만 `kg snapshot`을 실행하세요. `kg setup`에도 이 단계가 포함됩니다.
+- [Wikimedia OAuth 앱 등록 및 Windows에서 배포하기](OAUTH.md)
+- [Toolforge 운영과 기존 CLI](TOOLFORGE.md)
 
-## 사용 흐름
+## 웹에서 시작하기
 
-1. `kg setup`으로 Chromium을 설치하고 언어 팩 및 시험 이미지 인식을 확인합니다.
-2. `kg fetch 2026-12-17` 또는 `kg scheduled`가 수집과 전사를 수행합니다. 날짜는 한국 시간입니다. 정기 작업은 전날 발행분을 대상으로 합니다.
-3. 공개 현황판에서 집계를 봅니다. 허용된 위키미디어 계정으로 로그인하면 원문과 전사 초안을 대조할 수 있습니다.
-4. 도구 계정에서 초안을 교열하고 `kg plan`, `kg check`로 확인합니다. 별도의 `kg publish` 작업만 공용과 위키문헌을 수정합니다.
+1. 홈페이지에서 **내 작업함**을 열어 위키미디어로 로그인합니다. 일반 사용자는 관리자 허용 목록에 들어갈 필요가 없습니다.
+2. 발행일과 권명을 고른 뒤 수집을 신청합니다. 권명은 정호, 별권1권 등 전자관보의 표기대로 입력합니다.
+3. 작업 상세에서 원본 PDF를 다운로드하고, 그림·개인정보·OCR 보류 표시를 포함해 원본과 전사 초안을 확인합니다.
+4. 공용 파일만, 파일과 색인, 파일·색인과 선택한 페이지 중 범위를 고릅니다. 선택한 페이지만 전사하더라도 **새로 올리는 원본 PDF 전체가 공개**됩니다.
+5. 적용할 라이선스와 공개 범위를 직접 확인하고 10분 안에 미리보기를 승인합니다. 신청자 권한으로만 새 파일과 문서를 만듭니다. 기존 내용을 덮어쓰지 않습니다. 실패하면 이미 반영된 파일·문서부터 확인하세요.
 
-이 명령들은 이미지의 Procfile에 정의한 프로세스입니다. Toolforge 로그인 서버에서는 `toolforge jobs run`을 통해 실행합니다. 예약 수집과 웹 서비스에는 공개 편집 기능이 없습니다.
+## 사용량과 접근 범위
 
-최근 24시간 동안 원문 검토는 중앙 사용자 ID별로, 관보 준비와 실제 게시는 도구 계정 전체에서 작업 종류별로 각각 100건까지 허용합니다. 80건부터 경고합니다. 같은 작업의 다른 쪽을 열어도 검토 한도는 그대로입니다. `kg quota`로 준비·게시 사용량을 확인합니다.
+최근 24시간 동안 위키미디어 중앙 ID별로 관보 준비와 위키 게시 각각 100건, 80건부터 경고합니다. 같은 작업을 다시 열거나 PDF를 내려받아도 별도 준비 건수를 차감하지 않습니다. 계정당 동시 진행은 최대 3건이고 50 MiB, 500쪽 이내의 PDF만 지원합니다. 용량과 동시 처리 제한은 일일 한도와 별도입니다.
+
+사용자 원본과 초안은 준비 완료 후 24시간, 웹 작업 이력은 접수 후 7일 동안 보관합니다. 정리는 수집 작업자가 담당합니다. 접근 토큰은 웹 메모리에서만 사용하며 로그아웃하면 후속 게시 요청을 차단합니다. 키와 원본을 공개 저장소에 커밋하지 마세요.
 
 ## 구조
 
-| 파일 | 담당하는 일 |
+| 파일 | 역할 |
 |---|---|
-| tf.py, storage.py | Toolforge 실행, 권별 상태·중복·재개 관리, 봇 설정 |
-| collect.py | Playwright로 일자와 권 선택, contentId 및 tocId 대조, 원본 다운로드 |
-| transcribe.py | 좌표 기반 텍스트 추출, Tesseract OCR, 머리말·꼬리말 분리, 검토 항목 표시 |
-| gwanbo.py | 원본 보존, 공용 설명·색인·페이지 및 본문 끼워넣기 초안 |
-| dashboard.py, dashboard.css | 작업 현황과 인증 후 원본·전사문 대조 |
-| oauth_login.py | Wikimedia OAuth 2.0, PKCE, 중앙 사용자 ID 확인, 세션과 로그아웃 |
-| limits.py | 최근 24시간 사용량 저장과 분당 웹 요청 제한 |
-| publish.py | SHA-1 중복 조회, 공용 분할 업로드, 새 색인과 신규 페이지만 생성 |
-| Procfile, project.toml, requirements.txt, .python-version | 웹과 작업 프로세스, 시스템 패키지, Python 의존성 |
-| Send-Source.ps1, Toolforge.ps1 | Windows의 Git 업로드·SSH 배포 보조 명령 |
+| dashboard.py, dashboard.css, portal.py | 공개 현황, 사용자 작업함, 운영자 전사 대조 |
+| oauth_login.py | OAuth 2.0, PKCE, 세션 유효성, 관리자 전용 경로 구분 |
+| jobs.py, limits.py, storage.py | 사용자별 접수·사용량, 파일 잠금, 저장소와 작업 소유권 |
+| harvest.py, collect.py | 단일 연속 작업자, 격리된 자식 프로세스에서 공식 권별 PDF 수집 |
+| transcribe.py, gwanbo.py | PDF 좌표 기반 전사, 선택적 로컬 Tesseract, 공용 설명·색인 초안 |
+| posting.py, wiki_api.py | 일회용 게시 승인, 원본과 전사문 검증, 신청자 OAuth로 Action API 호출 |
+| tf.py, publish.py | 별도 운영자 CLI, 예약 수집과 봇 계정을 사용하는 수동 게시 |
+| Procfile, project.toml, requirements.txt | Toolforge 실행 명령 및 빌드 설정 |
 
-## 원문 처리와 한계
+0.2.1의 기존 초안과 운영자 명령은 유지합니다. 새 웹 작업의 원본과 이력은 별도 디렉터리에 저장합니다. 웹에서 기존 운영자 봇을 호출하는 경로는 없습니다. OCR 결과를 자동 교정하지 않으며 일반 이름공간의 본문을 자동 생성하지 않습니다. 외부 AI API는 사용하지 않습니다.
 
-- PDF 물리 순서 1부터 페이지 이름을 매깁니다. 인쇄 쪽수와 다르면 색인의 pagelist를 조정하세요. PDF 목차의 인쇄 시작 쪽은 후보입니다. 목차 순서가 웹과 다를 수 있어 공백을 정리한 제목이 양쪽에서 유일하게 일치할 때만 tocId를 연결합니다.
-- Tesseract로 인식할 때 기본 언어는 kor+eng입니다. 300dpi로 렌더링하며 짧은 본문·큰 이미지·깨진 문자를 감지합니다. 표와 도면, 세로쓰기 다단 배치, 특수 글자는 자동으로 복원하지 않습니다. OCR과 PDF 추출문을 함께 남깁니다. 외부 AI API는 사용하지 않습니다.
-- 원문은 pdf_text와 ocr_text에 보존합니다. body에서 일부 위키문법 기호를 이스케이프합니다. 문단과 표를 확인하고 header, body, footer만 편집하세요. 법령 문구를 현행 조문으로 바꾸지 않습니다.
-- 한 쪽에 두 공고가 있으면 원문 대조 후 `<section begin="a" />…<section end="a" />`로 표시하고 개별 문서에서 `<pages index="파일.pdf" include="12" onlysection="a" />`처럼 구간을 끼워 넣을 수 있습니다. 이 작업은 수동입니다.
-- 발행일별 화면이 제공되지 않는 2001년 이전 관보는 원본 PDF를 별도로 확보합니다. 정정·취소와 최초 공고의 자동 연결, 누락일 자동 보충, 과거 기록 일괄 이관은 포함하지 않습니다.
-
-## 로컬 사용
-
-Python 3.12에서 다음 명령으로 Toolforge 작업 형식을 확인할 수 있습니다. 로컬에서는 kg 대신 python tf.py를 사용합니다. Windows의 PowerShell 예시입니다.
-
-```powershell
-py -3.12 -m venv .venv
-$py = ".\.venv\Scripts\python.exe"
-& $py -m pip install -r requirements.txt
-$env:KOGWANBO_HOME = Join-Path $PWD "kogwanbo-data"
-& $py tf.py list
-Copy-Item -LiteralPath .\sample.pdf -Destination "$env:KOGWANBO_HOME\inbox\sample.pdf"
-& $py tf.py local 2026-12-17 sample.pdf --number 21385 --limit 6 --ocr off
-```
-
-기존 독립형 처리 명령 `python gwanbo.py local sample.pdf --date 2026-12-17 --number 21385`도 사용할 수 있습니다. 이 방식의 초안은 Toolforge 목록에 자동 등록되지 않습니다.
-
-## 확인한 범위
-
-Windows와 Python 3.12에서 0.2.0으로 만든 제21385호 정호 313쪽 초안의 일부를 복사해 화면과 실제 JPEG 출력을 확인했습니다. 모의 OAuth 응답으로 로그인 허용·거부, 일회용 요청 검증, 로그아웃, 재로그인 후 한도 유지, 80·100·101건 경계와 24시간 만료를 점검했습니다. 실제 Toolforge 빌드, Wikimedia 로그인, 수집·OCR·게시 및 대규모 부하 시험은 수행하지 않았습니다.
-
-코드의 MIT 라이선스는 수집한 원본과 전사문에는 적용되지 않습니다.
+MIT 라이선스는 도구 코드에 적용됩니다. 수집한 자료의 권리와 공개 가능 여부는 별도로 확인하세요.

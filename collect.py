@@ -55,7 +55,16 @@ def fetch(url, args, folder):
             launch["env"] = {k: v for k, v in os.environ.items() if not k.startswith(("TOOL_", "KG_", "MW_OAUTH_"))}
         browser = pw.chromium.launch(**launch)
         try:
-            page = browser.new_page(accept_downloads=True, locale="ko-KR", timezone_id="Asia/Seoul")
+            page = browser.new_page(accept_downloads=True, locale="ko-KR", timezone_id="Asia/Seoul",
+                                    service_workers="block" if getattr(args, "restricted", False) else "allow")
+            if getattr(args, "restricted", False):
+                def allow_official(route):
+                    uri = urlsplit(route.request.url)
+                    if uri.scheme == "https" and uri.netloc in {"gwanbo.go.kr", "www.gwanbo.go.kr"}:
+                        route.continue_()
+                    else:
+                        route.abort()
+                page.context.route("**/*", allow_official)
             notices = []
             def observe(dialog):
                 notices.append(dialog.message)
@@ -88,6 +97,8 @@ def fetch(url, args, folder):
                 labels = [s for s in labels if s[3:-1] == args.volume]
             if not labels:
                 raise ValueError("요청한 날짜·권에 해당하는 관보가 없습니다.")
+            if getattr(args, "restricted", False) and len(labels) != 1:
+                raise ValueError("한 번에 한 권만 받을 수 있습니다.")
             seen = set()
             for i, label in enumerate(labels):
                 tab = head.get_by_role("link", name=label, exact=True)
@@ -118,6 +129,11 @@ def fetch(url, args, folder):
                 with page.expect_download(timeout=120000) as event:
                     page.get_by_role("link", name="전체 다운로드", exact=True).click()
                 download = event.value
+                if getattr(args, "restricted", False):
+                    uri = urlsplit(download.url)
+                    if uri.scheme != "https" or uri.netloc not in {"gwanbo.go.kr", "www.gwanbo.go.kr"}:
+                        download.cancel()
+                        raise ValueError("공식 PDF 다운로드 주소가 아닙니다.")
                 path = folder / f"issue-{i}.pdf"
                 download.save_as(path)
                 meta["download_name"] = download.suggested_filename

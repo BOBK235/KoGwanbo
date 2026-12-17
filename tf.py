@@ -18,7 +18,7 @@ from limits import TooMany, admit_job, label, usage
 from storage import (initialize, root, exclusive, records, find_record, folder_of,
                      read_json, valid_id, snapshot, save_json)
 
-VERSION = "0.2.1"
+VERSION = "0.3.0"
 PIPELINE_VERSION = "0.2.0"  # Web-only revisions must not invalidate existing drafts.
 
 

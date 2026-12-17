@@ -1,4 +1,4 @@
-"""Wikimedia OAuth 2.0 for the single-worker, read-only review service."""
+"""Wikimedia OAuth 2.0. Only the web process holds user credentials."""
 from base64 import urlsafe_b64encode
 from dataclasses import dataclass, field
 from hashlib import sha256
@@ -77,6 +77,9 @@ class Identity:
     username: str
     created: float
     seen: float
+    access: str
+    expires: float
+    approval: tuple | None = None
     csrf: str = field(default_factory=lambda: secrets.token_urlsafe(32))
 
 
@@ -87,13 +90,13 @@ class ReviewAuth:
         self.redirect = os.getenv("MW_OAUTH_REDIRECT_URI", "").strip()
         raw = os.getenv("KG_ADMIN_USER_IDS", "").strip()
         ids = {uid.strip() for uid in raw.split(",")} if raw else set()
-        self.enabled = bool(self.client and self.secret and CALLBACK.fullmatch(self.redirect)
-                            and all(SUBJECT.fullmatch(uid) for uid in ids))
-        self.admins = frozenset(ids) if self.enabled else frozenset()
+        self.enabled = bool(self.client and self.secret and CALLBACK.fullmatch(self.redirect))
+        self.admins = frozenset(ids) if all(SUBJECT.fullmatch(uid) for uid in ids) else frozenset()
         self.host = urlsplit(self.redirect).netloc if self.enabled else ""
         self.lock = Lock()
         self.pending = {}
         self.sessions = {}
+        self.next_cleanup = 0
 
     def accepts(self, env):
         return self.enabled and env.get("HTTP_HOST", "").lower() in (self.host, self.host + ":443")
@@ -117,8 +120,8 @@ class ReviewAuth:
         return [("Location", url), cookie(PENDING, nonce, LOGIN_TTL)]
 
     def _profile(self, code, verifier):
-        # Neither access nor refresh credentials become part of the login session.
-        agent = f"KoGwanbo/0.2.1 (https://{self.host}/)"
+        # Discard refresh tokens. Ask for a fresh login on access token expiry.
+        agent = f"KoGwanbo/0.3.0 (https://{self.host}/)"
         try:
             token = _request_json("/access_token", agent, data={
                 "grant_type": "authorization_code", "code": code, "redirect_uri": self.redirect,
@@ -132,7 +135,10 @@ class ReviewAuth:
             uid, name = str(profile["sub"]), profile["username"]
             if not SUBJECT.fullmatch(uid) or not isinstance(name, str) or not 1 <= len(name) <= 255:
                 raise ValueError
-            return uid, name
+            ttl = min(SESSION_TTL, int(token.get("expires_in", 3600))) - 15
+            if ttl < 1:
+                raise ValueError
+            return uid, name, access, ttl
         except Exception:
             # Provider errors may include authorization codes or credentials.
             raise ProviderError from None
@@ -157,22 +163,36 @@ class ReviewAuth:
                 raise InvalidLogin
             # Consume before contacting Meta, even if the exchange subsequently fails.
             _, _, verifier = self.pending.pop(nonce)
-        uid, name = self._profile(code, verifier)
+        uid, name, access, ttl = self._profile(code, verifier)
         with self.lock:
             self.sessions.pop(_get_cookie(env, SESSION), None)
-            if uid not in self.admins:
-                return uid, None
             now = time.monotonic()
             self.sessions = {k: v for k, v in self.sessions.items() if self._valid(v, now)}
             if len(self.sessions) >= MAX_SESSIONS or sum(v.uid == uid for v in self.sessions.values()) >= USER_SESSIONS:
                 raise TooMany(60)
             sid = secrets.token_urlsafe(32)
-            self.sessions[sid] = Identity(uid, name, now, now)
+            self.sessions[sid] = Identity(uid, name, now, now, access, now + ttl)
             return uid, sid
 
     def _valid(self, user, now):
-        return (user.uid in self.admins and now - user.created < SESSION_TTL
+        return (now < user.expires and now - user.created < SESSION_TTL
                 and now - user.seen < IDLE_TTL)
+
+    def access_for(self, user):
+        # Recheck on every API request, including individual upload chunks.
+        with self.lock:
+            if not self._valid(user, time.monotonic()) or not any(s is user for s in self.sessions.values()):
+                raise InvalidLogin
+            return user.access
+
+    def expire(self):
+        with self.lock:
+            now = time.monotonic()
+            if now < self.next_cleanup:
+                return
+            self.next_cleanup = now + 60
+            self.sessions = {k: v for k, v in self.sessions.items() if self._valid(v, now)}
+            self.pending = {k: v for k, v in self.pending.items() if v[0] > now}
 
     def current(self, env):
         if not self.accepts(env):
